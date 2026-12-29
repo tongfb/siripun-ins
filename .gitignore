@@ -1,5 +1,8 @@
 node_modules/
 .dev.vars
 .wrangler/
+build/
 reports/
+fav-icon-inscheck.jpeg
+hero-inscheck.jpeg
 .DS_Store

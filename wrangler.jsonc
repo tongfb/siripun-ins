@@ -2,22 +2,103 @@
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "siripun-ins",
   "main": "./src/worker.js",
-  "compatibility_date": "2026-09-01",
+  "compatibility_date": "2026-12-29",
+  "workers_dev": false,
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1,
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 0.2
+    }
+  },
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",
-    "run_worker_first": ["/ins-assets/api/*"]
+    "run_worker_first": [
+      "/",
+      "/inscheck",
+      "/inscheck/",
+      "/inscheck/privacy",
+      "/inscheck/privacy/",
+      "/inscheck/sitemap.xml",
+      "/inscheck/data/*",
+      "/inscheck/api/*",
+      "/ins-assets/api/*"
+    ]
   },
   "routes": [
+    { "pattern": "siripun.com/inscheck*", "zone_name": "siripun.com" },
+    { "pattern": "www.siripun.com/inscheck*", "zone_name": "siripun.com" }
+  ],
+  "d1_databases": [
     {
-      "pattern": "siripun.com/ins-assets/*",
-      "zone_name": "siripun.com"
+      "binding": "DB",
+      "database_name": "siripun-ins-prod-db",
+      "database_id": "7ee8c8ff-f78d-4508-ae30-13cfe239b5a0",
+      "migrations_dir": "migrations"
     }
   ],
+  "r2_buckets": [
+    {
+      "binding": "DATASETS",
+      "bucket_name": "siripun-ins-datasets"
+    }
+  ],
+  "ai": {
+    "binding": "AI"
+  },
+  "triggers": {
+    "crons": ["15 17 * * *"]
+  },
   "vars": {
+    "ENVIRONMENT": "production",
+    "CANONICAL_ORIGIN": "https://siripun.com",
+    "ALLOW_INDEXING": "true",
+    "TURNSTILE_SITE_KEY": "0x4AAAAAAHH-ala8MzKTlFPO",
     "GITHUB_OWNER": "tongfb",
     "GITHUB_REPO": "siripun-ins",
     "GITHUB_WORKFLOW": "update-data.yml",
     "GITHUB_REF": "main"
+  },
+  "env": {
+    "staging": {
+      "name": "siripun-ins-staging",
+      "workers_dev": true,
+      "observability": {
+        "enabled": true,
+        "head_sampling_rate": 1,
+        "traces": {
+          "enabled": true,
+          "head_sampling_rate": 1
+        }
+      },
+      "vars": {
+        "ENVIRONMENT": "staging",
+        "CANONICAL_ORIGIN": "https://siripun.com",
+        "ALLOW_INDEXING": "false",
+        "TURNSTILE_SITE_KEY": "0x4AAAAAAHHzWW7xnjgTQ_Ac"
+      },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "siripun-ins-staging-db",
+          "database_id": "86899dec-fa16-45e6-b782-cbd64337e0db",
+          "migrations_dir": "migrations"
+        }
+      ],
+      "r2_buckets": [
+        {
+          "binding": "DATASETS",
+          "bucket_name": "siripun-ins-datasets-staging"
+        }
+      ],
+      "ai": {
+        "binding": "AI"
+      },
+      "triggers": {
+        "crons": ["15 17 * * *"]
+      }
+    }
   }
 }

@@ -1,0 +1,54 @@
+{
+  "schema_version": 2,
+  "lang": "th",
+  "dataset_version": "v0.3.0-baseline",
+  "source_database_version": "P468 V.02",
+  "record_count": 392,
+  "sha256": "3818c3a27dc16dc901bf271c1285766a463c496dac8dc7389c16d5c7feab72fc",
+  "published_at": "2026-12-29T15:10:06.600Z",
+  "approved_by": "tongfb@gmail.com",
+  "sources": [
+    {
+      "id": "thai-fda-p468-db",
+      "authority": "สำนักงานคณะกรรมการอาหารและยา (อย.) — Thai FDA Food Additive Database",
+      "title": "ฐานข้อมูลวัตถุเจือปนอาหาร (Food Additive Database)",
+      "role": "primary-thai-data-source",
+      "status": "current-tool"
+    },
+    {
+      "id": "thai-fda-p468-law",
+      "authority": "สำนักงานคณะกรรมการอาหารและยา (อย.) — กฎหมายวัตถุเจือปนอาหาร",
+      "title": "ประกาศกระทรวงสาธารณสุขว่าด้วยวัตถุเจือปนอาหารที่มีผลใช้บังคับ",
+      "role": "legal-verification",
+      "status": "current"
+    },
+    {
+      "id": "who-jecfa-491",
+      "authority": "WHO JECFA",
+      "title": "JECFA Chemical 2271: Sorbitan monostearate",
+      "role": "supplemental-safety-evaluation",
+      "status": "current"
+    },
+    {
+      "id": "codex-gsfa-300",
+      "authority": "Codex Alimentarius / FAO",
+      "title": "GSFA Online Food Additive Details: Ascorbic acid, L- (INS 300)",
+      "role": "supplemental-international-reference",
+      "status": "current"
+    },
+    {
+      "id": "codex-gsfa-406",
+      "authority": "Codex Alimentarius / FAO",
+      "title": "GSFA Online Food Additive Details: Agar (INS 406)",
+      "role": "supplemental-international-reference",
+      "status": "current"
+    },
+    {
+      "id": "thai-fda-compilation-281",
+      "authority": "Thai FDA, Food Division",
+      "title": "Consolidated Notification No. 281 and amendments — legacy/reference source",
+      "role": "legacy-reference",
+      "status": "current-reference"
+    }
+  ]
+}

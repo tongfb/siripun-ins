@@ -6,14 +6,15 @@
   "type": "module",
   "scripts": {
     "test": "node --test",
-    "data:validate": "node scripts/validate-data.mjs",
+    "data:validate": "node scripts/validate-data.mjs && node scripts/validate-datasets-v2.mjs",
+    "data:build-v2": "node scripts/build-datasets-v2.mjs",
     "data:check-sources": "node scripts/check-sources.mjs",
     "data:import-thai-fda": "node scripts/import-thai-fda.mjs",
     "data:import-thai-fda:apply": "node scripts/import-thai-fda.mjs --apply",
     "data:preview-thai-fda": "node scripts/preview-thai-fda-database.mjs",
-    "dev": "npx wrangler dev",
-    "deploy": "npx wrangler deploy",
-    "data:sync": "node scripts/sync-public-data.mjs"
+    "dev": "npx wrangler dev --env staging",
+    "deploy:staging": "npx wrangler deploy --env staging",
+    "data:sync": "node scripts/sync-public-data.mjs && node scripts/build-datasets-v2.mjs"
   },
   "devDependencies": {
     "wrangler": "^4.0.0"

@@ -1,0 +1,56 @@
+{
+  "schema_version": 1,
+  "note": "Owner-curated editorial search aliases and notes. Separated from official FDA/Codex records so official dataset updates never overwrite editorial curation.",
+  "overrides": {
+    "300": {
+      "aliases": ["วิตามินซี", "กรดแอสคอร์บิก", "Vitamin C", "Ascorbic acid"],
+      "consumer_note": null,
+      "tags": []
+    },
+    "322(i)": {
+      "aliases": ["เลซิติน", "เลซิทิน", "เลซิทินจากถั่วเหลือง", "Soy lecithin"],
+      "consumer_note": null,
+      "tags": []
+    },
+    "330": {
+      "aliases": ["กรดซิตริก", "กรดมะนาว", "Citric acid"],
+      "consumer_note": null,
+      "tags": []
+    },
+    "202": {
+      "aliases": ["โพแทสเซียมซอร์เบต", "สารกันบูด 202", "Potassium sorbate"],
+      "consumer_note": null,
+      "tags": []
+    },
+    "211": {
+      "aliases": ["โซเดียมเบนโซเอต", "สารกันเสีย 211", "Sodium benzoate"],
+      "consumer_note": null,
+      "tags": []
+    },
+    "250": {
+      "aliases": ["โซเดียมไนไตรต์", "ดินประสิว", "Sodium nitrite"],
+      "consumer_note": null,
+      "tags": []
+    },
+    "621": {
+      "aliases": ["ผงชูรส", "โมโนโซเดียมกลูตาเมต", "มอโนโซเดียมแอล-กลูทาเมต", "MSG", "Monosodium glutamate"],
+      "consumer_note": null,
+      "tags": []
+    },
+    "950": {
+      "aliases": ["อะซีซัลเฟม เค", "เอซีซัลเฟมโพแทสเซียม", "Acesulfame K"],
+      "consumer_note": null,
+      "tags": []
+    },
+    "951": {
+      "aliases": ["แอสพาร์แทม", "แอสปาร์แตม", "Aspartame"],
+      "consumer_note": null,
+      "tags": []
+    },
+    "955": {
+      "aliases": ["ซูคราโลส", "Sucralose"],
+      "consumer_note": null,
+      "tags": []
+    }
+  }
+}

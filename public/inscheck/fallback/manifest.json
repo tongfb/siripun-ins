@@ -1,0 +1,26 @@
+{
+  "schema_version": 2,
+  "updated_at": "2026-12-29T15:10:06.600Z",
+  "datasets": {
+    "th": {
+      "active_version": "v0.3.0-baseline",
+      "data_path": "th/v0.3.0-baseline/data.json",
+      "meta_path": "th/v0.3.0-baseline/meta.json",
+      "sha256": "3818c3a27dc16dc901bf271c1285766a463c496dac8dc7389c16d5c7feab72fc",
+      "record_count": 392,
+      "source_database_version": "P468 V.02",
+      "published_at": "2026-12-29T15:10:06.600Z",
+      "approved_by": "tongfb@gmail.com"
+    },
+    "en": {
+      "active_version": "v0.3.0-baseline",
+      "data_path": "en/v0.3.0-baseline/data.json",
+      "meta_path": "en/v0.3.0-baseline/meta.json",
+      "sha256": "bca3a5083ee5a0c4a06541ecb03828a6b78aafe0d8891d5ec5d0eef872880da0",
+      "record_count": 392,
+      "source_database_version": "P468 V.02 (Baseline EN)",
+      "published_at": "2026-12-29T15:10:06.600Z",
+      "approved_by": "tongfb@gmail.com"
+    }
+  }
+}
