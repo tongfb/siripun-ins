@@ -3,6 +3,10 @@
 const API = '/inscheck/api/admin';
 
 const state = {
+  insights: null,
+  insightsDays: 30,
+  insightsMode: 'live', // 'live' | 'sample'
+  barMode: 'combined', // 'combined' | 'searched' | 'detected'
   overview: null,
   analyticsDays: 30,
   currentDraft: null,
@@ -37,6 +41,398 @@ async function apiFetch(path, opts = {}) {
     throw new Error(data.errors ? data.errors.join(' | ') : (data.error || `HTTP ${res.status}`));
   }
   return data;
+}
+
+// --- TAB 0 (HOME): EXECUTIVE INS PRESENTATION DASHBOARD ---
+function buildSampleInsights(days = 30) {
+  const to = new Date(Date.now() + 7 * 3600 * 1000);
+  const from = new Date(to.getTime() - (days - 1) * 86400 * 1000);
+  const scale = days / 30;
+  const s = (n) => Math.max(1, Math.round(n * scale));
+
+  const items = [
+    { code: '471', name_th: 'โมโนและไดกลีเซอไรด์ของกรดไขมัน', group_id: 'emulsifier', group_label: 'อิมัลซิไฟเออร์ & คงตัว', group_color: '#10b981', searched_cnt: s(420), detected_cnt: s(1180) },
+    { code: '282', name_th: 'แคลเซียมโพรพิโอเนต (กันราขนมปัง)', group_id: 'preservative', group_label: 'วัตถุกันเสีย (Preservative)', group_color: '#f43f5e', searched_cnt: s(690), detected_cnt: s(740) },
+    { code: '322(i)', name_th: 'เลซิทิน', group_id: 'emulsifier', group_label: 'อิมัลซิไฟเออร์ & คงตัว', group_color: '#10b981', searched_cnt: s(210), detected_cnt: s(1120) },
+    { code: '211', name_th: 'โซเดียมเบนโซเอต', group_id: 'preservative', group_label: 'วัตถุกันเสีย (Preservative)', group_color: '#f43f5e', searched_cnt: s(610), detected_cnt: s(640) },
+    { code: '330', name_th: 'กรดซิตริก', group_id: 'acidity', group_label: 'ควบคุมกรด & ต้านออกซิเดชัน', group_color: '#0ea5e9', searched_cnt: s(190), detected_cnt: s(990) },
+    { code: '621', name_th: 'มอโนโซเดียมแอล-กลูตาเมต (ผงชูรส)', group_id: 'flavour', group_label: 'วัตถุปรุงแต่งรสอาหาร', group_color: '#ec4899', searched_cnt: s(520), detected_cnt: s(590) },
+    { code: '955', name_th: 'ซูคราโลส', group_id: 'sweetener', group_label: 'สารให้ความหวาน (Sweetener)', group_color: '#8b5cf6', searched_cnt: s(480), detected_cnt: s(410) },
+    { code: '202', name_th: 'โพแทสเซียมซอร์เบต', group_id: 'preservative', group_label: 'วัตถุกันเสีย (Preservative)', group_color: '#f43f5e', searched_cnt: s(340), detected_cnt: s(510) },
+    { code: '102', name_th: 'ทาร์ทราซีน (สีเหลืองสังเคราะห์)', group_id: 'color', group_label: 'สีผสมอาหาร (Color)', group_color: '#f59e0b', searched_cnt: s(460), detected_cnt: s(360) },
+    { code: '500(ii)', name_th: 'โซเดียมไฮโดรเจนคาร์บอเนต (เบกกิ้งโซดา)', group_id: 'bakery', group_label: 'สารฟู & ปรับคุณภาพแป้ง', group_color: '#6366f1', searched_cnt: s(160), detected_cnt: s(580) }
+  ].map((x) => ({ ...x, total_cnt: x.searched_cnt + x.detected_cnt }));
+
+  const totalMentions = items.reduce((a, b) => a + b.total_cnt, 0);
+  const totalSearch = items.reduce((a, b) => a + b.searched_cnt, 0);
+  const totalDetect = items.reduce((a, b) => a + b.detected_cnt, 0);
+  const withShare = items.map((x) => ({ ...x, share_pct: Math.round((x.total_cnt / totalMentions) * 1000) / 10 }));
+
+  const topSearched = [...items]
+    .sort((a, b) => b.searched_cnt - a.searched_cnt)
+    .map((x) => ({ ...x, share_pct: Math.round((x.searched_cnt / totalSearch) * 1000) / 10 }));
+  const topDetected = [...items]
+    .sort((a, b) => b.detected_cnt - a.detected_cnt)
+    .map((x) => ({ ...x, share_pct: Math.round((x.detected_cnt / totalDetect) * 1000) / 10 }));
+
+  const catMap = new Map();
+  for (const it of items) {
+    const prev = catMap.get(it.group_id) || { id: it.group_id, label: it.group_label, color: it.group_color, cnt: 0, unique_ins: 0 };
+    prev.cnt += it.total_cnt;
+    prev.unique_ins += 1;
+    catMap.set(it.group_id, prev);
+  }
+  const categories = [...catMap.values()]
+    .sort((a, b) => b.cnt - a.cnt)
+    .map((c) => ({ ...c, share_pct: Math.round((c.cnt / totalMentions) * 1000) / 10 }));
+
+  const trendLen = Math.min(30, days);
+  const daily_trend = Array.from({ length: trendLen }, (_, i) => {
+    const d = new Date(to.getTime() - (trendLen - 1 - i) * 86400 * 1000);
+    const wave = Math.sin(i * 0.45) * 18 + i * 2.2;
+    const scan_cnt = Math.max(25, Math.round(78 + wave));
+    const manual_cnt = Math.max(18, Math.round(52 + wave * 0.65));
+    return {
+      day_th: d.toISOString().slice(0, 10),
+      events: scan_cnt + manual_cnt,
+      scan_cnt,
+      manual_cnt,
+      ins_total: scan_cnt * 5 + manual_cnt * 2
+    };
+  });
+
+  const totalChecks = daily_trend.reduce((a, b) => a + b.events, 0) * (days > 30 ? Math.round(days / 30) : 1);
+  const scanCnt = Math.round(totalChecks * 0.61);
+  const manualCnt = totalChecks - scanCnt;
+
+  return {
+    ok: true,
+    is_sample: true,
+    range: { from: from.toISOString().slice(0, 10), to: to.toISOString().slice(0, 10), days },
+    disclaimer: 'SAMPLE PREVIEW: ข้อมูลจำลองเพื่อแสดงรูปแบบสไลด์นำเสนอ — กดปุ่ม "📊 ข้อมูลจริง" เพื่อดูสถิติจริงจากผู้ใช้งาน',
+    kpis: {
+      total_checks: totalChecks,
+      growth_pct: 28.4,
+      total_ins_checked: totalMentions,
+      avg_ins_per_label: 6.4,
+      manual_cnt: manualCnt,
+      scan_cnt: scanCnt,
+      ocr_cnt: Math.round(scanCnt * 0.78),
+      ai_cnt: scanCnt - Math.round(scanCnt * 0.78),
+      active_days: days,
+      top_searched_ins: topSearched[0],
+      top_category: categories[0]
+    },
+    top_combined: withShare,
+    top_searched: topSearched,
+    top_detected: topDetected,
+    categories,
+    cooccurrence: [
+      { ins_a: '471', name_a: 'โมโนและไดกลีเซอไรด์', ins_b: '282', name_b: 'แคลเซียมโพรพิโอเนต', cnt: s(312) },
+      { ins_a: '322(i)', name_a: 'เลซิทิน', ins_b: '471', name_b: 'โมโนและไดกลีเซอไรด์', cnt: s(286) },
+      { ins_a: '202', name_a: 'โพแทสเซียมซอร์เบต', ins_b: '211', name_b: 'โซเดียมเบนโซเอต', cnt: s(219) },
+      { ins_a: '102', name_a: 'ทาร์ทราซีน', ins_b: '110', name_b: 'ซันเซตเยลโลว์', cnt: s(174) },
+      { ins_a: '471', name_a: 'โมโนและไดกลีเซอไรด์', ins_b: '475', name_b: 'โพลีกลีเซอรอลเอสเทอร์', cnt: s(148) }
+    ],
+    daily_trend,
+    devices: [
+      { device_class: 'mobile', cnt: Math.round(totalChecks * 0.84) },
+      { device_class: 'desktop', cnt: Math.round(totalChecks * 0.13) },
+      { device_class: 'tablet', cnt: Math.round(totalChecks * 0.03) }
+    ]
+  };
+}
+
+function formatThaiDateShort(iso) {
+  if (!iso) return '-';
+  const months = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+  const [y, m, d] = String(iso).split('-').map(Number);
+  if (!y || !m || !d) return iso;
+  return `${d} ${months[m - 1]} ${(y + 543) % 100}`;
+}
+
+function renderPresTopBars(data) {
+  const wrap = document.getElementById('pres-top-bars');
+  const subtitle = document.getElementById('pres-bar-subtitle');
+  const mode = state.barMode;
+  let list = data.top_combined || [];
+  let valKey = 'total_cnt';
+  let grad = 'linear-gradient(90deg, #10b981, #22e556)';
+
+  if (mode === 'searched') {
+    list = data.top_searched || [];
+    valKey = 'searched_cnt';
+    grad = 'linear-gradient(90deg, #6366f1, #a855f7)';
+    subtitle.textContent = 'สารที่ผู้บริโภค "ตั้งใจพิมพ์ค้นหาเอง" — สะท้อนสารที่คนสงสัยหรือกังวลมากที่สุด';
+  } else if (mode === 'detected') {
+    list = data.top_detected || [];
+    valKey = 'detected_cnt';
+    grad = 'linear-gradient(90deg, #0ea5e9, #14b8a6)';
+    subtitle.textContent = 'สารที่ระบบ "สแกนเจอจริงบนฉลากอาหาร" — สะท้อนความแพร่หลายในตลาดปัจจุบัน';
+  } else {
+    subtitle.textContent = 'รวมจากการพิมพ์ค้นหาเองและการสแกนฉลากอาหารจริง (Top 10)';
+  }
+
+  if (!list.length) {
+    wrap.innerHTML = `<div class="muted small" style="padding:1.4rem 0;text-align:center">ยังไม่มีสถิติในโหมดนี้สำหรับช่วงเวลาที่เลือก — ลองกด <strong>"✨ ตัวอย่างสไลด์ (Sample)"</strong> ด้านบนเพื่อดูรูปแบบกราฟได้ค่ะ</div>`;
+    return;
+  }
+
+  const maxVal = Math.max(1, ...list.map((r) => r[valKey] || 0));
+  wrap.innerHTML = `<div class="pres-bars-list">${list.map((r, i) => {
+    const val = r[valKey] || 0;
+    const widthPct = Math.max(6, Math.round((val / maxVal) * 100));
+    const rankCls = i === 0 ? 'top1' : (i === 1 ? 'top2' : (i === 2 ? 'top3' : ''));
+    const catBg = `${r.group_color || '#64748b'}1a`;
+    return `
+      <div class="pbar-row">
+        <span class="pbar-rank ${rankCls}">${i + 1}</span>
+        <div class="pbar-mid">
+          <div class="pbar-meta">
+            <span class="pbar-code">INS ${esc(r.code)}</span>
+            <span class="pbar-name" title="${esc(r.name_th)}">${esc(r.name_th)}</span>
+            <span class="pbar-cat" style="background:${catBg};color:${esc(r.group_color || '#475569')}">${esc(r.group_label.split(' (')[0])}</span>
+          </div>
+          <div class="pbar-track"><div class="pbar-fill" style="width:${widthPct}%;background:${grad}"></div></div>
+        </div>
+        <div class="pbar-val">
+          <strong>${fmt(val)}</strong>
+          <small>${r.share_pct}%</small>
+        </div>
+      </div>`;
+  }).join('')}</div>`;
+}
+
+function renderPresDonut(categories) {
+  const wrap = document.getElementById('pres-donut-wrap');
+  if (!categories || !categories.length) {
+    wrap.innerHTML = '<p class="muted small">ยังไม่มีข้อมูลกลุ่มหน้าที่ในช่วงเวลานี้</p>';
+    return;
+  }
+  const total = categories.reduce((a, b) => a + (b.cnt || 0), 0) || 1;
+  const r = 68;
+  const cx = 92;
+  const cy = 92;
+  const circ = 2 * Math.PI * r;
+  let offset = 0;
+
+  const slices = categories.map((c) => {
+    const frac = (c.cnt || 0) / total;
+    const dash = Math.max(2, frac * circ);
+    const seg = `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${esc(c.color)}" stroke-width="26" stroke-dasharray="${dash.toFixed(2)} ${(circ - dash).toFixed(2)}" stroke-dashoffset="${(-offset).toFixed(2)}" transform="rotate(-90 ${cx} ${cy})"><title>${esc(c.label)}: ${fmt(c.cnt)} (${c.share_pct}%)</title></circle>`;
+    offset += dash;
+    return seg;
+  }).join('');
+
+  const top = categories[0];
+  const svg = `
+    <div class="donut-svg-box">
+      <svg viewBox="0 0 184 184" width="184" height="184">
+        <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="#f1f5f9" stroke-width="26"/>
+        ${slices}
+        <text x="${cx}" y="${cy - 6}" text-anchor="middle" font-family="Kanit,sans-serif" font-size="24" font-weight="800" fill="#0f172a">${top.share_pct}%</text>
+        <text x="${cx}" y="${cy + 14}" text-anchor="middle" font-size="10.5" font-weight="700" fill="#64748b">อันดับ 1</text>
+      </svg>
+    </div>`;
+
+  const legend = `<div class="donut-legend">${categories.slice(0, 7).map((c) => `
+    <div class="dleg-item">
+      <div class="dleg-top">
+        <span class="dleg-left"><i class="dleg-swatch" style="background:${esc(c.color)}"></i><span class="dleg-name">${esc(c.label)}</span></span>
+        <span class="dleg-pct">${c.share_pct}% <small class="muted">(${fmt(c.cnt)})</small></span>
+      </div>
+      <div class="dleg-bar"><div style="width:${Math.max(4, c.share_pct)}%;background:${esc(c.color)}"></div></div>
+    </div>`).join('')}</div>`;
+
+  wrap.innerHTML = svg + legend;
+}
+
+function renderPresTakeaways(data) {
+  const el = document.getElementById('pres-takeaways');
+  const k = data.kpis;
+  const topWatch = k.top_searched_ins;
+  const topCat = k.top_category;
+  const mobileObj = (data.devices || []).find((d) => d.device_class === 'mobile');
+  const totalDev = (data.devices || []).reduce((a, b) => a + (b.cnt || 0), 0) || 1;
+  const mobilePct = mobileObj ? Math.round((mobileObj.cnt / totalDev) * 100) : 0;
+
+  const bullets = [];
+  if (topWatch) {
+    const isSearched = (topWatch.searched_cnt || 0) > 0;
+    bullets.push({
+      cls: 't-rose',
+      ico: '🔥',
+      html: `<strong>Consumer Watchlist อันดับ 1:</strong> <code>INS ${esc(topWatch.code)}</code> (${esc(topWatch.name_th)}) ${isSearched ? `ถูกพิมพ์ค้นหาโดยตรง <strong>${fmt(topWatch.searched_cnt)} ครั้ง</strong>` : `ถูกตรวจสอบรวม <strong>${fmt(topWatch.total_cnt)} ครั้ง</strong>`} — เป็นจุดที่ผู้บริโภคจับตามองและเป็นโอกาสให้คำปรึกษาปรับสูตร Clean Label`
+    });
+  }
+  if (topCat) {
+    bullets.push({
+      cls: '',
+      ico: '🏭',
+      html: `<strong>กลุ่มหน้าที่หลักในตลาด:</strong> <strong>${esc(topCat.label)}</strong> ครองสัดส่วนสูงสุด <strong>${topCat.share_pct}%</strong> ของสารที่ถูกตรวจสอบทั้งหมด (เฉลี่ย <strong>${k.avg_ins_per_label} สาร/ฉลาก</strong>)`
+    });
+  }
+  bullets.push({
+    cls: 't-indigo',
+    ico: '📱',
+    html: `<strong>พฤติกรรมหน้าชั้นวาง:</strong> ผู้บริโภคใช้มือถือสัดส่วน <strong>${mobilePct}%</strong> โดยสแกนฉลาก <strong>${fmt(k.scan_cnt)} ครั้ง</strong> และพิมพ์ค้นหาเอง <strong>${fmt(k.manual_cnt)} ครั้ง</strong>`
+  });
+
+  el.innerHTML = bullets.map((b) => `<div class="takeaway-item ${b.cls}"><span class="takeaway-ico">${b.ico}</span><div>${b.html}</div></div>`).join('');
+
+  const coEl = document.getElementById('pres-coocc-list');
+  const pairs = data.cooccurrence || [];
+  if (!pairs.length) {
+    coEl.innerHTML = '<p class="muted small">ยังไม่มีสถิติคู่สารที่พบร่วมกันในช่วงเวลานี้</p>';
+    return;
+  }
+  coEl.innerHTML = pairs.slice(0, 5).map((p) => `
+    <div class="coocc-row">
+      <div class="coocc-pair">
+        <span class="coocc-chip">INS ${esc(p.ins_a)}</span>
+        <span class="muted">${esc(p.name_a).slice(0, 22)}</span>
+        <strong>+</strong>
+        <span class="coocc-chip">INS ${esc(p.ins_b)}</span>
+        <span class="muted">${esc(p.name_b).slice(0, 22)}</span>
+      </div>
+      <span class="coocc-cnt">${fmt(p.cnt)} ฉลาก</span>
+    </div>`).join('');
+}
+
+function renderPresAreaChart(data) {
+  const wrap = document.getElementById('pres-area-chart');
+  const chBar = document.getElementById('pres-channel-bar');
+  const rows = data.daily_trend || [];
+  const k = data.kpis;
+  const totalSplit = (k.scan_cnt + k.manual_cnt) || 1;
+  const scanPct = Math.round((k.scan_cnt / totalSplit) * 100);
+  const manualPct = 100 - scanPct;
+
+  chBar.innerHTML = `
+    <span>สแกนฉลาก <strong>${scanPct}%</strong> (${fmt(k.scan_cnt)})</span>
+    <div class="split-meter"><div class="split-scan" style="width:${scanPct}%"></div><div class="split-manual" style="width:${manualPct}%"></div></div>
+    <span>พิมพ์ค้นหา <strong>${manualPct}%</strong> (${fmt(k.manual_cnt)})</span>`;
+
+  if (!rows.length) {
+    wrap.innerHTML = '<p class="muted small" style="padding:1.5rem 0;text-align:center">ยังไม่มีข้อมูลแนวโน้มรายวันในช่วงเวลานี้</p>';
+    return;
+  }
+
+  const w = 520;
+  const h = 210;
+  const pad = { l: 38, r: 16, t: 16, b: 28 };
+  const plotW = w - pad.l - pad.r;
+  const plotH = h - pad.t - pad.b;
+  const maxVal = Math.max(1, ...rows.map((r) => Math.max(r.events || 0, r.scan_cnt || 0, r.manual_cnt || 0)));
+
+  const xAt = (i) => (rows.length === 1 ? pad.l + plotW / 2 : pad.l + (i / (rows.length - 1)) * plotW);
+  const yAt = (v) => pad.t + plotH - ((v || 0) / maxVal) * plotH;
+
+  const scanPts = rows.map((r, i) => [xAt(i), yAt(r.scan_cnt || 0)]);
+  const manPts = rows.map((r, i) => [xAt(i), yAt(r.manual_cnt || 0)]);
+  const totPts = rows.map((r, i) => [xAt(i), yAt(r.events || 0)]);
+
+  const linePath = (pts) => pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ');
+  const areaPath = (pts) => `${linePath(pts)} L${pts[pts.length - 1][0].toFixed(1)},${(h - pad.b).toFixed(1)} L${pts[0][0].toFixed(1)},${(h - pad.b).toFixed(1)} Z`;
+
+  const gridLines = [0, 0.5, 1].map((t) => {
+    const y = pad.t + plotH * (1 - t);
+    const label = Math.round(maxVal * t);
+    return `<line x1="${pad.l}" y1="${y.toFixed(1)}" x2="${w - pad.r}" y2="${y.toFixed(1)}" stroke="#e2e8f0" stroke-dasharray="3 3"/>
+      <text x="${pad.l - 6}" y="${(y + 3).toFixed(1)}" text-anchor="end" font-size="10" fill="#64748b">${label}</text>`;
+  }).join('');
+
+  const xLabels = rows.map((r, i) => {
+    const step = Math.max(1, Math.ceil(rows.length / 6));
+    if (i % step !== 0 && i !== rows.length - 1) return '';
+    return `<text x="${xAt(i).toFixed(1)}" y="${h - 8}" text-anchor="middle" font-size="10" fill="#64748b">${esc(String(r.day_th || '').slice(5))}</text>`;
+  }).join('');
+
+  const dots = rows.map((r, i) => `
+    <circle cx="${scanPts[i][0].toFixed(1)}" cy="${scanPts[i][1].toFixed(1)}" r="3.2" fill="#10b981" stroke="#ffffff" stroke-width="1.5">
+      <title>${esc(r.day_th)} • รวม ${fmt(r.events)} (สแกน ${fmt(r.scan_cnt)} / พิมพ์ค้น ${fmt(r.manual_cnt)})</title>
+    </circle>
+    <circle cx="${manPts[i][0].toFixed(1)}" cy="${manPts[i][1].toFixed(1)}" r="2.8" fill="#6366f1" stroke="#ffffff" stroke-width="1.5">
+      <title>${esc(r.day_th)} • พิมพ์ค้น ${fmt(r.manual_cnt)}</title>
+    </circle>`).join('');
+
+  wrap.innerHTML = `<svg viewBox="0 0 ${w} ${h}" width="100%" height="${h}">
+    <defs>
+      <linearGradient id="gradScan" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#10b981" stop-opacity="0.32"/>
+        <stop offset="100%" stop-color="#10b981" stop-opacity="0.02"/>
+      </linearGradient>
+      <linearGradient id="gradMan" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#6366f1" stop-opacity="0.22"/>
+        <stop offset="100%" stop-color="#6366f1" stop-opacity="0.01"/>
+      </linearGradient>
+    </defs>
+    ${gridLines}
+    ${rows.length > 1 ? `<path d="${areaPath(scanPts)}" fill="url(#gradScan)"/>` : ''}
+    ${rows.length > 1 ? `<path d="${areaPath(manPts)}" fill="url(#gradMan)"/>` : ''}
+    ${rows.length > 1 ? `<path d="${linePath(totPts)}" fill="none" stroke="#cbd5e1" stroke-width="1.2" stroke-dasharray="4 3"/>` : ''}
+    ${rows.length > 1 ? `<path d="${linePath(scanPts)}" fill="none" stroke="#10b981" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>` : ''}
+    ${rows.length > 1 ? `<path d="${linePath(manPts)}" fill="none" stroke="#6366f1" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>` : ''}
+    ${dots}
+    ${xLabels}
+  </svg>`;
+}
+
+function renderInsights(data) {
+  state.insights = data;
+  const k = data.kpis;
+  document.getElementById('pres-sample-badge').hidden = !data.is_sample;
+  document.getElementById('pres-date-range').textContent = `${formatThaiDateShort(data.range.from)} – ${formatThaiDateShort(data.range.to)}`;
+  document.getElementById('pres-meta-sub').textContent = data.is_sample ? 'โหมดตัวอย่างสำหรับพรีเซนต์' : `ข้อมูลจริง (${data.range.days} วันล่าสุด • อย. P468)`;
+  document.getElementById('pres-disclaimer').textContent = data.disclaimer;
+
+  document.getElementById('pkpi-checks').textContent = fmt(k.total_checks);
+  document.getElementById('pkpi-checks-sub').textContent = `สแกนฉลาก ${fmt(k.scan_cnt)} • พิมพ์ค้น ${fmt(k.manual_cnt)}`;
+  const gEl = document.getElementById('pkpi-growth');
+  if (typeof k.growth_pct === 'number') {
+    gEl.hidden = false;
+    gEl.textContent = `${k.growth_pct >= 0 ? '▲ +' : '▼ '}${k.growth_pct}%`;
+    gEl.className = `pres-delta ${k.growth_pct < 0 ? 'neg' : ''}`;
+  } else {
+    gEl.hidden = true;
+  }
+
+  document.getElementById('pkpi-ins-total').textContent = fmt(k.total_ins_checked);
+  document.getElementById('pkpi-ins-sub').textContent = `เฉลี่ย ${k.avg_ins_per_label} สาร / 1 ฉลาก`;
+
+  if (k.top_searched_ins) {
+    document.getElementById('pkpi-top-ins').textContent = `INS ${k.top_searched_ins.code}`;
+    document.getElementById('pkpi-top-ins-sub').textContent = `${k.top_searched_ins.name_th} (${fmt(k.top_searched_ins.total_cnt)} ครั้ง)`;
+  } else {
+    document.getElementById('pkpi-top-ins').textContent = '-';
+    document.getElementById('pkpi-top-ins-sub').textContent = 'รอเก็บข้อมูลเพิ่มเติม';
+  }
+
+  if (k.top_category) {
+    document.getElementById('pkpi-top-cat').textContent = k.top_category.label.split(' (')[0];
+    document.getElementById('pkpi-top-cat-sub').textContent = `สัดส่วน ${k.top_category.share_pct}% (${fmt(k.top_category.cnt)} ครั้ง)`;
+  } else {
+    document.getElementById('pkpi-top-cat').textContent = '-';
+    document.getElementById('pkpi-top-cat-sub').textContent = 'รอเก็บข้อมูลเพิ่มเติม';
+  }
+
+  renderPresTopBars(data);
+  renderPresDonut(data.categories);
+  renderPresTakeaways(data);
+  renderPresAreaChart(data);
+}
+
+async function loadInsights() {
+  if (state.insightsMode === 'sample') {
+    renderInsights(buildSampleInsights(state.insightsDays));
+    return;
+  }
+  try {
+    const data = await apiFetch(`/insights?days=${state.insightsDays}`);
+    renderInsights(data);
+  } catch (err) {
+    toast(`โหลด INS Insights ไม่สำเร็จ: ${err.message}`, true);
+  }
 }
 
 // --- TAB 1: OVERVIEW & BUDGET GUARD ---
@@ -411,12 +807,49 @@ function wire() {
       const target = tab.dataset.tab;
       document.querySelectorAll('.nav-tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === target));
       document.querySelectorAll('.tab-panel').forEach((p) => { p.hidden = p.id !== `tab-${target}`; });
+      if (target === 'insights') loadInsights();
       if (target === 'overview') loadOverview();
       if (target === 'analytics') loadAnalytics();
       if (target === 'database') loadDatabaseManager();
       if (target === 'reports') loadPresets();
     });
   });
+
+  // Presentation Home Controls
+  document.querySelectorAll('.ins-range-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.ins-range-btn').forEach((b) => b.classList.toggle('active', b === btn));
+      state.insightsDays = Number(btn.dataset.days);
+      loadInsights();
+    });
+  });
+
+  document.querySelectorAll('.ins-src-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.ins-src-btn').forEach((b) => b.classList.toggle('active', b === btn));
+      state.insightsMode = btn.dataset.mode;
+      loadInsights();
+    });
+  });
+
+  document.querySelectorAll('#ins-bar-mode .mini-pill').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('#ins-bar-mode .mini-pill').forEach((b) => b.classList.toggle('active', b === btn));
+      state.barMode = btn.dataset.barmode;
+      if (state.insights) renderPresTopBars(state.insights);
+    });
+  });
+
+  const togglePresentMode = (on) => {
+    document.body.classList.toggle('present-mode', on);
+    document.getElementById('btn-exit-present').hidden = !on;
+  };
+  document.getElementById('btn-present-mode').addEventListener('click', () => togglePresentMode(true));
+  document.getElementById('btn-exit-present').addEventListener('click', () => togglePresentMode(false));
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && document.body.classList.contains('present-mode')) togglePresentMode(false);
+  });
+  document.getElementById('btn-print-slide').addEventListener('click', () => window.print());
 
   document.getElementById('btn-refresh-overview').addEventListener('click', loadOverview);
   document.getElementById('btn-refresh-db').addEventListener('click', loadDatabaseManager);
@@ -610,4 +1043,4 @@ function wire() {
 }
 
 wire();
-loadOverview();
+loadInsights();

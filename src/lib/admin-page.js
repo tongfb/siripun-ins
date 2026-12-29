@@ -68,8 +68,9 @@ export function renderAdminPage(env, actorEmail) {
 
   <nav class="adm-nav" role="tablist">
     <div class="adm-nav-inner">
-      <button type="button" class="nav-tab active" data-tab="overview">📊 Overview &amp; Budget</button>
-      <button type="button" class="nav-tab" data-tab="analytics">📈 Analytics</button>
+      <button type="button" class="nav-tab active" data-tab="insights">🎯 INS Insights (Home)</button>
+      <button type="button" class="nav-tab" data-tab="overview">🛡️ System &amp; Budget</button>
+      <button type="button" class="nav-tab" data-tab="analytics">📈 Deep Analytics</button>
       <button type="button" class="nav-tab" data-tab="database">🗄️ Database Manager</button>
       <button type="button" class="nav-tab" data-tab="reports">🧾 Report Builder</button>
     </div>
@@ -78,8 +79,153 @@ export function renderAdminPage(env, actorEmail) {
   <main class="adm-main">
     <div id="adm-toast" class="adm-toast" hidden></div>
 
+    <!-- EXIT CLEAN PRESENTATION MODE FLOATING BUTTON -->
+    <button type="button" id="btn-exit-present" class="exit-present-btn" hidden>✕ ออกจากโหมดแคปสไลด์</button>
+
+    <!-- TAB 0 (HOME): EXECUTIVE INS PRESENTATION DASHBOARD -->
+    <section id="tab-insights" class="tab-panel">
+      <div class="pres-toolbar">
+        <div class="pres-toolbar-left">
+          <div class="range-pills" id="ins-range-pills">
+            <button type="button" class="ins-range-btn" data-days="7">7 วัน</button>
+            <button type="button" class="ins-range-btn active" data-days="30">30 วัน</button>
+            <button type="button" class="ins-range-btn" data-days="90">90 วัน</button>
+            <button type="button" class="ins-range-btn" data-days="365">1 ปี</button>
+          </div>
+          <div class="range-pills" id="ins-source-pills">
+            <button type="button" class="ins-src-btn active" data-mode="live">📊 ข้อมูลจริง</button>
+            <button type="button" class="ins-src-btn" data-mode="sample">✨ ตัวอย่างสไลด์ (Sample)</button>
+          </div>
+        </div>
+        <div class="pres-toolbar-right">
+          <button type="button" id="btn-present-mode" class="btn-primary">📸 โหมดแคปสไลด์</button>
+          <button type="button" id="btn-print-slide" class="btn-sm">🖨️ บันทึก PDF</button>
+        </div>
+      </div>
+
+      <div id="presentation-stage" class="pres-stage">
+        <!-- Executive Deck Hero Header -->
+        <header class="pres-hero">
+          <div class="pres-hero-left">
+            <div class="pres-eyebrow">
+              <span class="pres-logo">INS<span>CHECK</span></span>
+              <span class="pres-dot">•</span>
+              <span>SIRIPUN CONSUMER INSIGHTS REPORT</span>
+              <span id="pres-sample-badge" class="pres-sample-pill" hidden>SAMPLE PREVIEW • ข้อมูลตัวอย่าง</span>
+            </div>
+            <h1 id="pres-slide-title" class="pres-title" contenteditable="true" spellcheck="false" title="คลิกเพื่อแก้ไขหัวข้อสไลด์ก่อนแคปภาพได้ค่ะ">สถิติพฤติกรรมผู้บริโภค: การตรวจสอบวัตถุเจือปนอาหาร (INS) ในตลาดไทย</h1>
+            <p class="pres-subtitle">ข้อมูลเชิงลึกจากการค้นหาและสแกนฉลากอาหารจริง เพื่อการสื่อสาร การพัฒนาสูตร Clean Label และที่ปรึกษาอุตสาหกรรมอาหาร</p>
+          </div>
+          <div class="pres-hero-right">
+            <div class="pres-meta-box">
+              <span class="pres-meta-label">ช่วงเวลาเก็บข้อมูล</span>
+              <strong id="pres-date-range">-</strong>
+              <small id="pres-meta-sub">อ้างอิงฐานข้อมูล อย. P468 V.02</small>
+            </div>
+          </div>
+        </header>
+
+        <!-- Row 1: 4 Executive Hero KPIs -->
+        <div class="pres-kpi-grid">
+          <div class="pres-kpi kpi-emerald">
+            <div class="pres-kpi-top">
+              <span class="pres-kpi-label">จำนวนครั้งตรวจสอบฉลากทั้งหมด</span>
+              <span id="pkpi-growth" class="pres-delta" hidden></span>
+            </div>
+            <strong id="pkpi-checks" class="pres-kpi-val">-</strong>
+            <span id="pkpi-checks-sub" class="pres-kpi-sub">-</span>
+          </div>
+          <div class="pres-kpi kpi-indigo">
+            <div class="pres-kpi-top">
+              <span class="pres-kpi-label">จำนวนสาร INS ที่ถูกตรวจสอบรวม</span>
+            </div>
+            <strong id="pkpi-ins-total" class="pres-kpi-val">-</strong>
+            <span id="pkpi-ins-sub" class="pres-kpi-sub">-</span>
+          </div>
+          <div class="pres-kpi kpi-rose">
+            <div class="pres-kpi-top">
+              <span class="pres-kpi-label">อันดับ 1 สารที่ผู้บริโภคจับตามอง</span>
+            </div>
+            <strong id="pkpi-top-ins" class="pres-kpi-val sm">-</strong>
+            <span id="pkpi-top-ins-sub" class="pres-kpi-sub">-</span>
+          </div>
+          <div class="pres-kpi kpi-amber">
+            <div class="pres-kpi-top">
+              <span class="pres-kpi-label">กลุ่มหน้าที่สารที่ถูกเช็กสูงสุด</span>
+            </div>
+            <strong id="pkpi-top-cat" class="pres-kpi-val sm">-</strong>
+            <span id="pkpi-top-cat-sub" class="pres-kpi-sub">-</span>
+          </div>
+        </div>
+
+        <!-- Row 2: Main Visual Showcase (Top 10 Horizontal Gradient Bars + Category Donut) -->
+        <div class="pres-grid-main">
+          <article class="pres-card">
+            <div class="pres-card-head">
+              <div>
+                <h3>🏆 Top 10 สาร INS ที่ผู้บริโภคตรวจสอบมากที่สุด</h3>
+                <p id="pres-bar-subtitle" class="pres-card-sub">สะท้อนระดับความสนใจและความกังวลของผู้บริโภคต่อวัตถุเจือปนอาหาร</p>
+              </div>
+              <div class="mini-pills" id="ins-bar-mode">
+                <button type="button" class="mini-pill active" data-barmode="combined">รวมทั้งหมด</button>
+                <button type="button" class="mini-pill" data-barmode="searched">🔍 พิมพ์ค้นหา (สงสัย/กังวล)</button>
+                <button type="button" class="mini-pill" data-barmode="detected">📷 สแกนหลังซอง</button>
+              </div>
+            </div>
+            <div id="pres-top-bars" class="pres-chart-wrap"></div>
+          </article>
+
+          <article class="pres-card">
+            <div class="pres-card-head">
+              <div>
+                <h3>🍩 สัดส่วนตามกลุ่มหน้าที่ (อย.)</h3>
+                <p class="pres-card-sub">จำแนกตามกลุ่มหน้าที่หลักของวัตถุเจือปนอาหาร</p>
+              </div>
+            </div>
+            <div id="pres-donut-wrap" class="pres-donut-wrap"></div>
+          </article>
+        </div>
+
+        <!-- Row 3: Consulting Takeaways + Co-occurrence & Smooth Trend Chart -->
+        <div class="pres-grid-bottom">
+          <article class="pres-card">
+            <div class="pres-card-head">
+              <div>
+                <h3>💡 Key Insights สำหรับแบรนด์ &amp; โรงงานอาหาร</h3>
+                <p class="pres-card-sub">สรุปประเด็นสำคัญและกลุ่มสารที่มักพบร่วมกันบนฉลากจริง</p>
+              </div>
+            </div>
+            <div id="pres-takeaways" class="pres-takeaways"></div>
+            <div class="pres-subhead">🔗 คู่สาร INS ที่พบร่วมกันบ่อยในฉลากเดียว (Formula Patterns)</div>
+            <div id="pres-coocc-list" class="pres-coocc-list"></div>
+          </article>
+
+          <article class="pres-card">
+            <div class="pres-card-head">
+              <div>
+                <h3>📈 แนวโน้มการตรวจสอบฉลากรายวัน</h3>
+                <p class="pres-card-sub">เปรียบเทียบการสแกนฉลาก (OCR/AI) กับการพิมพ์ค้นหาเลข INS</p>
+              </div>
+              <div class="pres-legend-inline">
+                <span><i class="dot dot-scan"></i>สแกนฉลาก</span>
+                <span><i class="dot dot-manual"></i>พิมพ์ค้นหา</span>
+              </div>
+            </div>
+            <div id="pres-area-chart" class="pres-chart-wrap"></div>
+            <div id="pres-channel-bar" class="pres-channel-bar"></div>
+          </article>
+        </div>
+
+        <!-- Executive Slide Footer -->
+        <footer class="pres-footer">
+          <span><strong>siripun.com/inscheck</strong> • Siripun Data Intelligence</span>
+          <span id="pres-disclaimer">สถิติจากผู้ใช้งาน INS Check เท่านั้น ไม่ระบุตัวตน 100% (Zero Image Storage)</span>
+        </footer>
+      </div>
+    </section>
+
     <!-- TAB 1: OVERVIEW & BUDGET GUARD -->
-    <section id="tab-overview" class="tab-panel">
+    <section id="tab-overview" class="tab-panel" hidden>
       <div class="section-head">
         <h2>ภาพรวมระบบ &amp; AI Budget Guard</h2>
         <button type="button" id="btn-refresh-overview" class="btn-sm">↻ รีเฟรช</button>

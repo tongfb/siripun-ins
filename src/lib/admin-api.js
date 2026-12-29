@@ -32,6 +32,209 @@ function daysAgoTh(days) {
   return thaiDateParts(ms).dayTh;
 }
 
+function classifyFunctionalGroup(classesTh = [], classesEn = []) {
+  const joinedTh = (classesTh || []).join(' ');
+  const joinedEn = (classesEn || []).join(' ').toLowerCase();
+  if (joinedTh.includes('วัตถุกันเสีย') || joinedEn.includes('preservative')) {
+    return { id: 'preservative', label: 'วัตถุกันเสีย (Preservative)', color: '#f43f5e' };
+  }
+  if (joinedTh.includes('อิมัลซิไฟเออร์') || joinedTh.includes('ทำให้คงตัว') || joinedTh.includes('ข้นเหนียว') || joinedTh.includes('เกิดเจล') || joinedEn.includes('emulsifier') || joinedEn.includes('stabilizer') || joinedEn.includes('thickener')) {
+    return { id: 'emulsifier', label: 'อิมัลซิไฟเออร์ & คงตัว', color: '#10b981' };
+  }
+  if (joinedTh.includes('สี') || joinedEn.includes('colour') || joinedEn.includes('color')) {
+    return { id: 'color', label: 'สีผสมอาหาร (Color)', color: '#f59e0b' };
+  }
+  if (joinedTh.includes('ให้ความหวาน') || joinedEn.includes('sweetener')) {
+    return { id: 'sweetener', label: 'สารให้ความหวาน (Sweetener)', color: '#8b5cf6' };
+  }
+  if (joinedTh.includes('ปรุงแต่งรส') || joinedEn.includes('flavour enhancer') || joinedEn.includes('flavor enhancer')) {
+    return { id: 'flavour', label: 'วัตถุปรุงแต่งรสอาหาร', color: '#ec4899' };
+  }
+  if (joinedTh.includes('ควบคุมความเป็นกรด') || joinedTh.includes('ออกซิเดชัน') || joinedEn.includes('acidity') || joinedEn.includes('antioxidant')) {
+    return { id: 'acidity', label: 'ควบคุมกรด & ต้านออกซิเดชัน', color: '#0ea5e9' };
+  }
+  if (joinedTh.includes('ช่วยให้ฟู') || joinedTh.includes('คุณภาพแป้ง') || joinedTh.includes('จับเป็นก้อน') || joinedEn.includes('raising') || joinedEn.includes('flour treatment') || joinedEn.includes('anticaking')) {
+    return { id: 'bakery', label: 'สารฟู & ปรับคุณภาพแป้ง', color: '#6366f1' };
+  }
+  return { id: 'other', label: 'กลุ่มหน้าที่อื่นๆ', color: '#64748b' };
+}
+
+async function loadInsLookupMap(env, request) {
+  const map = new Map();
+  try {
+    const manifest = await readManifest(env, request);
+    const thPath = manifest?.datasets?.th?.data_path || 'th/v0.3.0-baseline/data.json';
+    const data = await readDatasetByPath(env, request, thPath);
+    for (const rec of data?.records || []) {
+      const code = canonicalInsCode(rec.canonical_ins_code || rec.official?.ins);
+      if (!code) continue;
+      const off = rec.official || {};
+      const classesTh = Array.isArray(off.functional_classes_th) ? off.functional_classes_th : [];
+      const classesEn = Array.isArray(off.functional_classes_en) ? off.functional_classes_en : [];
+      map.set(code, {
+        code,
+        name_th: off.name_th || off.name_primary || off.name_en || `INS ${code}`,
+        name_en: off.name_en || '',
+        classes_th: classesTh,
+        group: classifyFunctionalGroup(classesTh, classesEn)
+      });
+    }
+  } catch (err) {
+    console.warn(JSON.stringify({ event: 'insights_lookup_warn', message: String(err?.message || err) }));
+  }
+  return map;
+}
+
+async function handleInsights(env, request, url) {
+  const days = Math.min(365, Math.max(7, Number.parseInt(url.searchParams.get('days') || '30', 10) || 30));
+  const toDay = thaiDateParts().dayTh;
+  const fromDay = daysAgoTh(days - 1);
+  const prevToDay = daysAgoTh(days);
+  const prevFromDay = daysAgoTh(days * 2 - 1);
+
+  const [lookup, curTotals, prevTotals, insByType, coocc, dailyTrend, deviceSplit] = await Promise.all([
+    loadInsLookupMap(env, request),
+    env.DB.prepare(
+      "SELECT COALESCE(SUM(events_cnt),0) AS events, COALESCE(SUM(total_ins_cnt),0) AS ins_total, COALESCE(SUM(CASE WHEN event_type='manual_search' THEN events_cnt ELSE 0 END),0) AS manual_cnt, COALESCE(SUM(CASE WHEN event_type='label_ocr' THEN events_cnt ELSE 0 END),0) AS ocr_cnt, COALESCE(SUM(CASE WHEN event_type='label_ai' THEN events_cnt ELSE 0 END),0) AS ai_cnt, COALESCE(SUM(CASE WHEN event_type IN ('label_ocr','label_ai') THEN total_ins_cnt ELSE 0 END),0) AS scan_ins_total, COUNT(DISTINCT day_th) AS active_days FROM daily_summary WHERE day_th BETWEEN ?1 AND ?2"
+    ).bind(fromDay, toDay).first(),
+    env.DB.prepare(
+      'SELECT COALESCE(SUM(events_cnt),0) AS events, COALESCE(SUM(total_ins_cnt),0) AS ins_total FROM daily_summary WHERE day_th BETWEEN ?1 AND ?2'
+    ).bind(prevFromDay, prevToDay).first(),
+    env.DB.prepare(
+      "SELECT canonical_ins, SUM(cnt) AS total_cnt, SUM(CASE WHEN event_type='manual_search' THEN cnt ELSE 0 END) AS searched_cnt, SUM(CASE WHEN event_type IN ('label_ocr','label_ai') THEN cnt ELSE 0 END) AS detected_cnt FROM daily_ins_stats WHERE day_th BETWEEN ?1 AND ?2 GROUP BY canonical_ins ORDER BY total_cnt DESC LIMIT 120"
+    ).bind(fromDay, toDay).all(),
+    env.DB.prepare(
+      'SELECT ins_a, ins_b, SUM(cnt) AS cnt FROM daily_ins_cooccurrence WHERE day_th BETWEEN ?1 AND ?2 GROUP BY ins_a, ins_b ORDER BY cnt DESC LIMIT 8'
+    ).bind(fromDay, toDay).all(),
+    env.DB.prepare(
+      "SELECT day_th, SUM(events_cnt) AS events, SUM(total_ins_cnt) AS ins_total, SUM(CASE WHEN event_type='manual_search' THEN events_cnt ELSE 0 END) AS manual_cnt, SUM(CASE WHEN event_type IN ('label_ocr','label_ai') THEN events_cnt ELSE 0 END) AS scan_cnt FROM daily_summary WHERE day_th BETWEEN ?1 AND ?2 GROUP BY day_th ORDER BY day_th ASC"
+    ).bind(fromDay, toDay).all(),
+    env.DB.prepare(
+      'SELECT device_class, SUM(events_cnt) AS cnt FROM daily_summary WHERE day_th BETWEEN ?1 AND ?2 GROUP BY device_class ORDER BY cnt DESC'
+    ).bind(fromDay, toDay).all()
+  ]);
+
+  const enrichIns = (code) => {
+    const clean = canonicalInsCode(code);
+    return lookup.get(clean) || {
+      code: clean || code,
+      name_th: `INS ${code}`,
+      name_en: '',
+      classes_th: [],
+      group: { id: 'other', label: 'กลุ่มหน้าที่อื่นๆ', color: '#64748b' }
+    };
+  };
+
+  const rows = insByType.results || [];
+  const totalMentions = rows.reduce((acc, r) => acc + (r.total_cnt || 0), 0);
+  const totalSearchedMentions = rows.reduce((acc, r) => acc + (r.searched_cnt || 0), 0);
+  const totalDetectedMentions = rows.reduce((acc, r) => acc + (r.detected_cnt || 0), 0);
+
+  const enrichedAll = rows.map((r) => {
+    const meta = enrichIns(r.canonical_ins);
+    return {
+      code: meta.code,
+      name_th: meta.name_th,
+      name_en: meta.name_en,
+      group_id: meta.group.id,
+      group_label: meta.group.label,
+      group_color: meta.group.color,
+      primary_class: meta.classes_th[0] || meta.group.label,
+      total_cnt: r.total_cnt || 0,
+      searched_cnt: r.searched_cnt || 0,
+      detected_cnt: r.detected_cnt || 0,
+      share_pct: totalMentions > 0 ? Math.round(((r.total_cnt || 0) / totalMentions) * 1000) / 10 : 0
+    };
+  });
+
+  const topCombined = enrichedAll.slice(0, 10);
+  const topSearched = [...enrichedAll]
+    .filter((x) => x.searched_cnt > 0)
+    .sort((a, b) => b.searched_cnt - a.searched_cnt)
+    .slice(0, 10)
+    .map((x) => ({
+      ...x,
+      share_pct: totalSearchedMentions > 0 ? Math.round((x.searched_cnt / totalSearchedMentions) * 1000) / 10 : 0
+    }));
+  const topDetected = [...enrichedAll]
+    .filter((x) => x.detected_cnt > 0)
+    .sort((a, b) => b.detected_cnt - a.detected_cnt)
+    .slice(0, 10)
+    .map((x) => ({
+      ...x,
+      share_pct: totalDetectedMentions > 0 ? Math.round((x.detected_cnt / totalDetectedMentions) * 1000) / 10 : 0
+    }));
+
+  // Aggregate by Thai FDA Functional Group
+  const groupTotals = new Map();
+  for (const item of enrichedAll) {
+    const prev = groupTotals.get(item.group_id) || {
+      id: item.group_id,
+      label: item.group_label,
+      color: item.group_color,
+      cnt: 0,
+      unique_ins: 0
+    };
+    prev.cnt += item.total_cnt;
+    prev.unique_ins += 1;
+    groupTotals.set(item.group_id, prev);
+  }
+  const categories = [...groupTotals.values()]
+    .sort((a, b) => b.cnt - a.cnt)
+    .map((c) => ({
+      ...c,
+      share_pct: totalMentions > 0 ? Math.round((c.cnt / totalMentions) * 1000) / 10 : 0
+    }));
+
+  const cooccurrence = (coocc.results || []).map((c) => {
+    const a = enrichIns(c.ins_a);
+    const b = enrichIns(c.ins_b);
+    return {
+      ins_a: a.code,
+      name_a: a.name_th,
+      ins_b: b.code,
+      name_b: b.name_th,
+      cnt: c.cnt || 0
+    };
+  });
+
+  const scanCnt = (curTotals?.ocr_cnt || 0) + (curTotals?.ai_cnt || 0);
+  const avgInsPerScan = scanCnt > 0
+    ? Math.round(((curTotals?.scan_ins_total || 0) / scanCnt) * 10) / 10
+    : ((curTotals?.events || 0) > 0 ? Math.round(((curTotals?.ins_total || 0) / curTotals.events) * 10) / 10 : 0);
+
+  const curEvents = curTotals?.events || 0;
+  const prevEvents = prevTotals?.events || 0;
+  const growthPct = prevEvents > 0 ? Math.round(((curEvents - prevEvents) / prevEvents) * 1000) / 10 : null;
+
+  return json({
+    ok: true,
+    is_sample: false,
+    range: { from: fromDay, to: toDay, days },
+    disclaimer: DATA_LIMITATION_DISCLAIMER,
+    kpis: {
+      total_checks: curEvents,
+      growth_pct: growthPct,
+      total_ins_checked: curTotals?.ins_total || 0,
+      avg_ins_per_label: avgInsPerScan,
+      manual_cnt: curTotals?.manual_cnt || 0,
+      scan_cnt: scanCnt,
+      ocr_cnt: curTotals?.ocr_cnt || 0,
+      ai_cnt: curTotals?.ai_cnt || 0,
+      active_days: curTotals?.active_days || 0,
+      top_searched_ins: topSearched[0] || topCombined[0] || null,
+      top_category: categories[0] || null
+    },
+    top_combined: topCombined,
+    top_searched: topSearched,
+    top_detected: topDetected,
+    categories,
+    cooccurrence,
+    daily_trend: dailyTrend.results || [],
+    devices: deviceSplit.results || []
+  });
+}
+
 async function writeAuditLog(db, { actor, action, lang = null, version = null, detail = {} }) {
   if (!db) return;
   const { tsUtc } = thaiDateParts();
@@ -300,6 +503,11 @@ export async function handleAdminApi(request, env, subPath) {
   if (!env.DB) return json({ ok: false, error: 'db-binding-missing' }, 503);
 
   try {
+    // 0. Executive INS Insights (Presentation Home)
+    if (subPath === '/insights' && request.method === 'GET') {
+      return handleInsights(env, request, url);
+    }
+
     // 1. Overview & Runtime Config
     if (subPath === '/overview' && request.method === 'GET') {
       return handleOverview(env, request);
