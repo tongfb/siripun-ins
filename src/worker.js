@@ -28,6 +28,9 @@ import {
   renderPrivacyPage,
   renderSitemapXml
 } from './lib/ssr-pages.js';
+import { verifyAdminRequest } from './lib/admin-auth.js';
+import { handleAdminApi } from './lib/admin-api.js';
+import { buildAdminHeaders, renderAdminPage } from './lib/admin-page.js';
 
 const MAX_IMAGE_BASE64_BYTES = 1_800_000; // ~1.3 MB binary after base64 overhead
 const ALLOWED_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
@@ -342,6 +345,27 @@ export default {
       });
     }
 
+    // Admin Dashboard (Cloudflare Access + RS256 JWT Fail-Closed, noindex, zero ads)
+    if (path === '/inscheck/admin') {
+      return Response.redirect(new URL('/inscheck/admin/', url.origin).toString(), 301);
+    }
+
+    if (path === '/inscheck/admin/') {
+      const auth = await verifyAdminRequest(request, env);
+      if (!auth.ok) {
+        return jsonResponse({ ok: false, error: auth.error }, auth.status || 401);
+      }
+      return new Response(renderAdminPage(env, auth.email), {
+        status: 200,
+        headers: buildAdminHeaders()
+      });
+    }
+
+    // Admin API Router (/inscheck/api/admin/*)
+    if (path.startsWith('/inscheck/api/admin/')) {
+      return handleAdminApi(request, env, path.slice('/inscheck/api/admin'.length));
+    }
+
     // Versioned R2 Dataset Delivery (with bundled fallback)
     if (path.startsWith('/inscheck/data/')) {
       return handleDatasetRequest(request, env, path.slice('/inscheck/data/'.length));
@@ -361,7 +385,7 @@ export default {
       return jsonResponse({
         ok: true,
         service: 'siripun-ins',
-        version: '2.0.0',
+        version: '2.2.0',
         environment: env.ENVIRONMENT || 'production',
         ai_guard: budgetStatus,
         zero_image_storage: true,

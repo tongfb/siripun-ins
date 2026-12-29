@@ -21,6 +21,8 @@
       "/inscheck/",
       "/inscheck/privacy",
       "/inscheck/privacy/",
+      "/inscheck/admin",
+      "/inscheck/admin/",
       "/inscheck/sitemap.xml",
       "/inscheck/data/*",
       "/inscheck/api/*",
@@ -56,6 +58,8 @@
     "CANONICAL_ORIGIN": "https://siripun.com",
     "ALLOW_INDEXING": "true",
     "TURNSTILE_SITE_KEY": "0x4AAAAAAHH-ala8MzKTlFPO",
+    "ACCESS_TEAM_DOMAIN": "shrill-frost-4c02.cloudflareaccess.com",
+    "ACCESS_AUD": "57ae368e414374a0f372d178d886a01222e24d292d722c881b7c75882025670d",
     "GITHUB_OWNER": "tongfb",
     "GITHUB_REPO": "siripun-ins",
     "GITHUB_WORKFLOW": "update-data.yml",
@@ -65,6 +69,7 @@
     "staging": {
       "name": "siripun-ins-staging",
       "workers_dev": true,
+      "routes": [],
       "observability": {
         "enabled": true,
         "head_sampling_rate": 1,
@@ -77,7 +82,9 @@
         "ENVIRONMENT": "staging",
         "CANONICAL_ORIGIN": "https://siripun.com",
         "ALLOW_INDEXING": "false",
-        "TURNSTILE_SITE_KEY": "0x4AAAAAAHHzWW7xnjgTQ_Ac"
+        "TURNSTILE_SITE_KEY": "0x4AAAAAAHHzWW7xnjgTQ_Ac",
+        "ACCESS_TEAM_DOMAIN": "shrill-frost-4c02.cloudflareaccess.com",
+        "ACCESS_AUD": "7ce657a9460293e226a29e5eff8e8cda86c44b28357162643c7680389483a499"
       },
       "d1_databases": [
         {

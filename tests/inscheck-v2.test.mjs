@@ -9,6 +9,7 @@ import {
   thaiDateParts
 } from '../src/lib/ins-engine.js';
 import worker from '../src/worker.js';
+import { computeDatasetDiff, normalizeAndValidateDraft } from '../src/lib/admin-datasets.js';
 
 test('canonicalInsCode handles INS, E-numbers, and roman suffixes', () => {
   assert.equal(canonicalInsCode('INS 100 (I)'), '100(i)');
@@ -112,4 +113,100 @@ test('Worker AI endpoint rejects missing Turnstile token (Fail-Closed)', async (
   assert.equal(res.status, 403);
   const data = await res.json();
   assert.equal(data.error, 'turnstile-required');
+});
+
+test('Admin routes fail closed (401/503) when Cloudflare Access JWT is missing', async () => {
+  const envConfigured = {
+    ENVIRONMENT: 'production',
+    ACCESS_TEAM_DOMAIN: 'shrill-frost-4c02.cloudflareaccess.com',
+    ACCESS_AUD: 'test-aud-123'
+  };
+  const ctx = { waitUntil: () => {} };
+
+  // /inscheck/admin canonical redirect
+  const redir = await worker.fetch(new Request('https://siripun.com/inscheck/admin'), envConfigured, ctx);
+  assert.equal(redir.status, 301);
+  assert.equal(redir.headers.get('location'), 'https://siripun.com/inscheck/admin/');
+
+  // /inscheck/admin/ without JWT -> 401
+  const pageRes = await worker.fetch(new Request('https://siripun.com/inscheck/admin/'), envConfigured, ctx);
+  assert.equal(pageRes.status, 401);
+  const pageJson = await pageRes.json();
+  assert.equal(pageJson.error, 'missing-access-jwt');
+
+  // /inscheck/api/admin/overview without JWT -> 401
+  const apiRes = await worker.fetch(new Request('https://siripun.com/inscheck/api/admin/overview'), envConfigured, ctx);
+  assert.equal(apiRes.status, 401);
+
+  // Misconfigured Access vars -> 503 Fail-Closed
+  const uncfgRes = await worker.fetch(
+    new Request('https://siripun.com/inscheck/api/admin/overview'),
+    { ENVIRONMENT: 'production' },
+    ctx
+  );
+  assert.equal(uncfgRes.status, 503);
+});
+
+test('normalizeAndValidateDraft preserves editorial layer and rejects revoked/duplicate sources', () => {
+  const currentRecords = [
+    {
+      canonical_ins_code: '621',
+      official: { name_en: 'MONOSODIUM L-GLUTAMATE', name_th: 'มอโนโซเดียมแอล-กลูตาเมต', source_ids: ['thai-fda-p468-db'] },
+      editorial: { aliases: ['ผงชูรส', 'MSG'], consumer_note: 'โน้ตที่เฮียเขียนไว้', tags: ['common'] }
+    }
+  ];
+
+  // Valid update with empty editorial -> must preserve existing editorial aliases & consumer_note
+  const validDraft = {
+    dataset_version: 'v2026.12.30',
+    records: [
+      {
+        ins: 'INS 621',
+        name_en: 'MONOSODIUM L-GLUTAMATE',
+        name_th: 'มอโนโซเดียมแอล-กลูตาเมต (อัปเดต)',
+        functional_classes_th: ['วัตถุปรุงแต่งรสอาหาร'],
+        functional_classes_en: ['Flavour enhancer'],
+        source_ids: ['thai-fda-p468-db']
+      }
+    ]
+  };
+  const okRes = normalizeAndValidateDraft(validDraft, 'th', currentRecords);
+  assert.equal(okRes.ok, true);
+  assert.equal(okRes.dataset.records.length, 1);
+  assert.deepEqual(okRes.dataset.records[0].editorial.aliases, ['ผงชูรส', 'MSG']);
+  assert.equal(okRes.dataset.records[0].editorial.consumer_note, 'โน้ตที่เฮียเขียนไว้');
+
+  // Revoked source + duplicate code -> must fail validation
+  const badDraft = {
+    records: [
+      { ins: '330', name_en: 'CITRIC ACID', source_ids: ['thai-fda-p389'] },
+      { ins: '330', name_en: 'CITRIC ACID DUP', source_ids: ['thai-fda-p468-db'] }
+    ]
+  };
+  const badRes = normalizeAndValidateDraft(badDraft, 'th', currentRecords);
+  assert.equal(badRes.ok, false);
+  assert.ok(badRes.errors.some((e) => e.includes('revoked source')));
+  assert.ok(badRes.errors.some((e) => e.includes('Duplicate')));
+});
+
+test('computeDatasetDiff detects added, modified, removed, and unchanged records', () => {
+  const before = [
+    { canonical_ins_code: '330', official: { name_th: 'กรดซิตริก', name_en: 'CITRIC ACID', status: 'published' } },
+    { canonical_ins_code: '471', official: { name_th: 'โมโนกลีเซอไรด์', name_en: 'MONO- AND DIGLYCERIDES', status: 'published' } },
+    { canonical_ins_code: '621', official: { name_th: 'ผงชูรส', name_en: 'MSG', status: 'published' } }
+  ];
+  const after = [
+    { canonical_ins_code: '330', official: { name_th: 'กรดซิตริก', name_en: 'CITRIC ACID', status: 'published' } },
+    { canonical_ins_code: '471', official: { name_th: 'โมโนและไดกลีเซอไรด์', name_en: 'MONO- AND DIGLYCERIDES', status: 'published' } },
+    { canonical_ins_code: '955', official: { name_th: 'ซูคราโลส', name_en: 'SUCRALOSE', status: 'published' } }
+  ];
+  const diff = computeDatasetDiff(before, after);
+  assert.equal(diff.summary.unchanged, 1);
+  assert.equal(diff.summary.added, 1);
+  assert.equal(diff.summary.modified, 1);
+  assert.equal(diff.summary.removed, 1);
+  assert.equal(diff.added[0].code, '955');
+  assert.equal(diff.removed[0].code, '621');
+  assert.equal(diff.modified[0].code, '471');
+  assert.equal(diff.modified[0].changes[0].field, 'name_th');
 });
