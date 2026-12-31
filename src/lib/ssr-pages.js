@@ -115,6 +115,7 @@ export function renderMainPage(env, initialQuery = '') {
   <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@700;800&family=Prompt:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/inscheck/assets/app.css">
   <script type="application/ld+json">${jsonLd}</script>
+  <script src="/_h/ui.js" data-here-site="siripun" defer></script>
 </head>
 <body>
   <div class="app-frame">
@@ -326,6 +327,7 @@ export function renderPrivacyPage(env) {
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@700;800&family=Prompt:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/inscheck/assets/app.css">
+  <script src="/_h/ui.js" data-here-site="siripun" defer></script>
 </head>
 <body>
   <div class="app-frame">
